@@ -1,0 +1,347 @@
+import express from 'express';
+import cors from 'cors';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { spawn } from 'child_process';
+import fs from 'fs';
+import crypto from 'crypto';
+import ffmpegPath from 'ffmpeg-static';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+app.use(cors());
+app.use(express.json());
+
+// Ensure temp directory exists
+const tempDir = path.join(__dirname, 'temp');
+if (!fs.existsSync(tempDir)) {
+  fs.mkdirSync(tempDir, { recursive: true });
+}
+
+// In-memory job status map
+const jobs = new Map();
+
+// Helper to sanitize filenames
+function sanitizeFilename(name) {
+  return name.replace(/[\\/:*?"<>|]/g, '_').substring(0, 100);
+}
+
+// Map user-friendly quality to yt-dlp format selector
+function getFormatSelector(quality) {
+  switch (quality) {
+    case '1080p':
+      return 'bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[height<=1080]';
+    case '720p':
+      return 'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=720]+bestaudio/best[height<=720]';
+    case '480p':
+      return 'bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=480]+bestaudio/best[height<=480]';
+    case '360p':
+      return 'bestvideo[height<=360][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=360]+bestaudio/best[height<=360]';
+    case 'mp3':
+    case 'm4a':
+      return 'bestaudio';
+    default:
+      return 'best';
+  }
+}
+
+// Fetch video info endpoint
+app.post('/api/info', (req, res) => {
+  const { url } = req.body;
+  if (!url) {
+    return res.status(400).json({ error: 'URL is required' });
+  }
+
+  // Spawn yt-dlp to get JSON dump
+  const process = spawn('yt-dlp', [
+    '--js-runtimes', 'node',
+    '-j',
+    url
+  ]);
+
+  let stdoutData = '';
+  let stderrData = '';
+
+  process.stdout.on('data', (data) => {
+    stdoutData += data.toString();
+  });
+
+  process.stderr.on('data', (data) => {
+    stderrData += data.toString();
+  });
+
+  process.on('close', (code) => {
+    if (code !== 0) {
+      console.error(`yt-dlp info failed with code ${code}. Error: ${stderrData}`);
+      return res.status(500).json({ error: 'Failed to retrieve video details. Make sure the URL is correct.' });
+    }
+
+    try {
+      const info = JSON.parse(stdoutData);
+      
+      // Determine what heights are available
+      const heights = new Set();
+      if (info.formats) {
+        info.formats.forEach(f => {
+          if (f.height) heights.add(f.height);
+        });
+      }
+
+      // Format metadata
+      const responseData = {
+        id: info.id,
+        title: info.title,
+        thumbnail: info.thumbnail,
+        duration: info.duration, // in seconds
+        uploader: info.uploader,
+        url: info.webpage_url,
+        // Show only resolutions that are actually available or lower
+        availableResolutions: [
+          { label: '1080p Full HD', value: '1080p', supported: Array.from(heights).some(h => h >= 1080) },
+          { label: '720p HD', value: '720p', supported: Array.from(heights).some(h => h >= 720) || true }, // default fallback
+          { label: '480p SD', value: '480p', supported: Array.from(heights).some(h => h >= 480) },
+          { label: '360p SD', value: '360p', supported: Array.from(heights).some(h => h >= 360) }
+        ]
+      };
+
+      res.json(responseData);
+    } catch (err) {
+      console.error('Failed to parse metadata JSON:', err);
+      res.status(500).json({ error: 'Failed to parse video details.' });
+    }
+  });
+});
+
+// Trigger download endpoint
+app.post('/api/download', (req, res) => {
+  const { url, quality, title } = req.body;
+  if (!url || !quality || !title) {
+    return res.status(400).json({ error: 'URL, quality, and title are required' });
+  }
+
+  const jobId = crypto.randomUUID();
+  const format = getFormatSelector(quality);
+  const isAudioOnly = quality === 'mp3' || quality === 'm4a';
+  const fileExt = quality === 'mp3' ? 'mp3' : (quality === 'm4a' ? 'm4a' : 'mp4');
+  
+  // Set up job tracking
+  jobs.set(jobId, {
+    id: jobId,
+    status: 'starting',
+    progress: 0,
+    speed: 'N/A',
+    eta: 'N/A',
+    error: null,
+    filename: `${sanitizeFilename(title)}.${fileExt}`,
+    filePath: null
+  });
+
+  // Respond immediately with the jobId
+  res.json({ jobId });
+
+  // Spawn download process in background
+  const ffmpegDir = path.dirname(ffmpegPath);
+  const args = [
+    '--js-runtimes', 'node',
+    '--ffmpeg-location', ffmpegDir,
+    '-f', format,
+    '--newline',
+    url
+  ];
+
+  if (quality === 'mp3') {
+    args.push('-x', '--audio-format', 'mp3', '--audio-quality', '0');
+    // Output template for postprocessed MP3
+    args.push('-o', path.join(tempDir, `${jobId}.%(ext)s`));
+  } else if (quality === 'm4a') {
+    args.push('-o', path.join(tempDir, `${jobId}.%(ext)s`));
+  } else {
+    // For video, we merge into mp4
+    args.push('--merge-output-format', 'mp4');
+    args.push('-o', path.join(tempDir, `${jobId}.%(ext)s`));
+  }
+
+  console.log(`Starting job ${jobId} with yt-dlp arguments:`, args);
+
+  const process = spawn('yt-dlp', args);
+
+  process.stdout.on('data', (data) => {
+    const lines = data.toString().split('\n');
+    const job = jobs.get(jobId);
+    if (!job) return;
+
+    lines.forEach((line) => {
+      // Parse progress: [download]  12.5% of  20.00MiB at  2.50MiB/s ETA 00:05
+      const percentMatch = line.match(/\[download\]\s+(\d+(?:\.\d+)?)%/);
+      const speedMatch = line.match(/at\s+(\d+(?:\.\d+)?\w+\/s|Unknown\s+speed)/);
+      const etaMatch = line.match(/ETA\s+(\d+:\d+)/);
+
+      if (percentMatch) {
+        job.status = 'downloading';
+        job.progress = parseFloat(percentMatch[1]);
+      }
+      if (speedMatch) {
+        job.speed = speedMatch[1];
+      }
+      if (etaMatch) {
+        job.eta = etaMatch[1];
+      }
+
+      // Check if it has moved to post-processing / ffmpeg merge stage
+      if (line.includes('[Merger]') || line.includes('[ffmpeg]') || line.includes('[ExtractAudio]')) {
+        job.status = 'converting';
+        job.progress = 95;
+      }
+    });
+  });
+
+  process.stderr.on('data', (data) => {
+    console.error(`Job ${jobId} stderr:`, data.toString());
+  });
+
+  process.on('close', (code) => {
+    const job = jobs.get(jobId);
+    if (!job) return;
+
+    if (code !== 0) {
+      job.status = 'failed';
+      job.error = `Download failed with exit code ${code}.`;
+      console.error(`Job ${jobId} finished with error. Code: ${code}`);
+      return;
+    }
+
+    // Verify final file
+    const expectedPath = path.join(tempDir, `${jobId}.${fileExt}`);
+    if (fs.existsSync(expectedPath)) {
+      job.status = 'completed';
+      job.progress = 100;
+      job.filePath = expectedPath;
+      console.log(`Job ${jobId} completed. File path: ${expectedPath}`);
+    } else {
+      // Sometimes yt-dlp saves with a different extension if it failed merging
+      // Let's inspect the temp folder for any file starting with the jobId
+      const files = fs.readdirSync(tempDir);
+      const foundFile = files.find(f => f.startsWith(jobId));
+      if (foundFile) {
+        job.status = 'completed';
+        job.progress = 100;
+        job.filePath = path.join(tempDir, foundFile);
+        job.filename = `${sanitizeFilename(title)}${path.extname(foundFile)}`;
+        console.log(`Job ${jobId} completed (fallback extension). File path: ${job.filePath}`);
+      } else {
+        job.status = 'failed';
+        job.error = 'Merged output file was not found on the server.';
+        console.error(`Job ${jobId} output file was not found.`);
+      }
+    }
+  });
+});
+
+// SSE progress stream
+app.get('/api/progress/:jobId', (req, res) => {
+  const { jobId } = req.params;
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders();
+
+  const sendProgress = () => {
+    const job = jobs.get(jobId);
+    if (!job) {
+      res.write(`data: ${JSON.stringify({ status: 'not_found' })}\n\n`);
+      clearInterval(interval);
+      res.end();
+      return;
+    }
+
+    res.write(`data: ${JSON.stringify(job)}\n\n`);
+
+    if (job.status === 'completed' || job.status === 'failed') {
+      clearInterval(interval);
+      res.end();
+    }
+  };
+
+  // Send status immediately, then every 500ms
+  sendProgress();
+  const interval = setInterval(sendProgress, 500);
+
+  req.on('close', () => {
+    clearInterval(interval);
+  });
+});
+
+// File download endpoint
+app.get('/api/download/:jobId/:filename?', (req, res) => {
+  const { jobId } = req.params;
+  const job = jobs.get(jobId);
+
+  if (!job || job.status !== 'completed' || !job.filePath) {
+    return res.status(404).json({ error: 'File not found or download not finished' });
+  }
+
+  const utf8Filename = encodeURIComponent(job.filename);
+  const asciiFilename = job.filename.replace(/[^\x20-\x7E]/g, '_');
+
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.setHeader('Content-Disposition', `attachment; filename="${asciiFilename}"; filename*=UTF-8''${utf8Filename}`);
+
+  res.sendFile(job.filePath, (err) => {
+    if (err) {
+      console.error(`Failed to send file for job ${jobId}:`, err);
+    } else {
+      // Delete file immediately after download completes to free space
+      fs.unlink(job.filePath, (unlinkErr) => {
+        if (unlinkErr) console.error(`Failed to delete temp file ${job.filePath}:`, unlinkErr);
+      });
+      jobs.delete(jobId);
+      console.log(`Cleaned up temp file and job state for completed job ${jobId}`);
+    }
+  });
+});
+
+// Serve frontend build files in production
+app.use(express.static(path.join(__dirname, 'dist')));
+
+app.get('*', (req, res, next) => {
+  if (req.path.startsWith('/api')) return next();
+  res.sendFile(path.join(__dirname, 'dist', 'index.html'));
+});
+
+// Cleanup daemon for stray temp files (older than 15 mins)
+setInterval(() => {
+  const now = Date.now();
+  const timeoutMs = 15 * 60 * 1000;
+
+  fs.readdir(tempDir, (err, files) => {
+    if (err) return console.error('Cleanup daemon error reading temp folder:', err);
+
+    files.forEach((file) => {
+      const filePath = path.join(tempDir, file);
+      fs.stat(filePath, (statErr, stats) => {
+        if (statErr) return;
+
+        if (now - stats.mtimeMs > timeoutMs) {
+          fs.unlink(filePath, (unlinkErr) => {
+            if (!unlinkErr) console.log(`Daemon deleted expired temp file: ${file}`);
+          });
+
+          // Also clean from jobs map if present
+          const jobId = path.basename(file, path.extname(file));
+          if (jobs.has(jobId)) {
+            jobs.delete(jobId);
+          }
+        }
+      });
+    });
+  });
+}, 5 * 60 * 1000); // scan every 5 minutes
+
+app.listen(PORT, () => {
+  console.log(`Server is running on port ${PORT}`);
+});

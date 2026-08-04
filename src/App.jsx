@@ -171,7 +171,7 @@ export default function App() {
           <h1 className="logo-text">YT Downloader</h1>
         </div>
         <p className="header-subtitle">
-          Download YouTube Shorts and long-form videos to high-quality MP4 and MP3 instantly without watermarks or limits.
+          Download videos from YouTube, Twitter, Instagram, TikTok, and 1000+ platforms in up to 4K MP4 or MP3 — no watermarks, no limits.
         </p>
       </header>
 
@@ -192,7 +192,7 @@ export default function App() {
           <input 
             type="text" 
             className="url-input" 
-            placeholder="Paste YouTube Short or Video URL here..."
+            placeholder="Paste video URL from YouTube, TikTok, Twitter, Instagram and more..."
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             disabled={loading || (activeJob && activeJob.status !== 'completed')}
@@ -268,12 +268,14 @@ export default function App() {
                   {/* Options List */}
                   {activeTab === 'video' ? (
                     <div className="quality-list">
-                      {videoInfo.availableResolutions.map((res) => (
+                      {videoInfo.availableResolutions.filter(res => res.supported).map((res) => (
                         <div key={res.value} className="quality-item">
                           <div className="quality-label">
                             <Video size={16} />
                             <span>{res.label}</span>
-                            <span className="quality-badge">MP4</span>
+                            <span className={`quality-badge${res.value === '4k' ? ' badge-4k' : res.value === '1440p' ? ' badge-2k' : ''}`}>
+                              {res.badge || 'MP4'}
+                            </span>
                           </div>
                           <div className="quality-actions">
                             <button 
@@ -339,7 +341,7 @@ export default function App() {
               <span className="progress-title">
                 <FileDown size={18} className="spinner" style={{ animation: activeJob.status === 'downloading' ? 'spin 2s linear infinite' : 'none' }} />
                 {activeJob.status === 'connecting' && 'Starting download connection...'}
-                {activeJob.status === 'downloading' && 'Downloading from YouTube...'}
+                {activeJob.status === 'downloading' && 'Downloading video...'}
                 {activeJob.status === 'converting' && 'Merging streams using FFmpeg...'}
                 {activeJob.status === 'completed' && 'Download Complete! Saving to browser...'}
               </span>
@@ -368,7 +370,7 @@ export default function App() {
           <a href="#" onClick={(e) => e.preventDefault()}>Privacy Policy</a>
           <a href="#" onClick={(e) => e.preventDefault()}>Contact Us</a>
         </div>
-        <p>&copy; {new Date().getFullYear()} YT Downloader. For personal & educational use only. All rights reserved.</p>
+        <p>&copy; {new Date().getFullYear()} Video Downloader. For personal & educational use only. All rights reserved.</p>
       </footer>
     </div>
   );

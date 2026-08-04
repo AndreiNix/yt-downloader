@@ -406,6 +406,18 @@ body {
   color: #22d3ee;
 }
 
+.quality-badge.badge-4k {
+  background: rgba(251, 191, 36, 0.18);
+  color: #fbbf24;
+  border: 1px solid rgba(251, 191, 36, 0.3);
+}
+
+.quality-badge.badge-2k {
+  background: rgba(52, 211, 153, 0.15);
+  color: #34d399;
+  border: 1px solid rgba(52, 211, 153, 0.25);
+}
+
 .quality-actions {
   display: flex;
   align-items: center;

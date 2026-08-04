@@ -33,19 +33,23 @@ function sanitizeFilename(name) {
 // Map user-friendly quality to yt-dlp format selector
 function getFormatSelector(quality) {
   switch (quality) {
+    case '4k':
+      return 'bestvideo[height<=2160][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=2160]+bestaudio/best[height<=2160]/best';
+    case '1440p':
+      return 'bestvideo[height<=1440][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1440]+bestaudio/best[height<=1440]/best';
     case '1080p':
-      return 'bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[height<=1080]';
+      return 'bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[height<=1080]/best';
     case '720p':
-      return 'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=720]+bestaudio/best[height<=720]';
+      return 'bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=720]+bestaudio/best[height<=720]/best';
     case '480p':
-      return 'bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=480]+bestaudio/best[height<=480]';
+      return 'bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=480]+bestaudio/best[height<=480]/best';
     case '360p':
-      return 'bestvideo[height<=360][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=360]+bestaudio/best[height<=360]';
+      return 'bestvideo[height<=360][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=360]+bestaudio/best[height<=360]/best';
     case 'mp3':
     case 'm4a':
       return 'bestaudio';
     default:
-      return 'best';
+      return 'bestvideo+bestaudio/best';
   }
 }
 
@@ -56,10 +60,11 @@ app.post('/api/info', (req, res) => {
     return res.status(400).json({ error: 'URL is required' });
   }
 
-  // Spawn yt-dlp to get JSON dump
+  // Spawn yt-dlp to get JSON dump — works with any yt-dlp supported platform
   const process = spawn('yt-dlp', [
-    '--js-runtimes', 'node',
+    '--no-check-certificates',
     '-j',
+    '--no-playlist',
     url
   ]);
 
@@ -77,19 +82,38 @@ app.post('/api/info', (req, res) => {
   process.on('close', (code) => {
     if (code !== 0) {
       console.error(`yt-dlp info failed with code ${code}. Error: ${stderrData}`);
-      return res.status(500).json({ error: 'Failed to retrieve video details. Make sure the URL is correct.' });
+      return res.status(500).json({ error: 'Failed to retrieve video details. Make sure the URL is valid and the platform is supported.' });
     }
 
     try {
       const info = JSON.parse(stdoutData);
       
-      // Determine what heights are available
+      // Collect all available heights from format list
       const heights = new Set();
       if (info.formats) {
         info.formats.forEach(f => {
-          if (f.height) heights.add(f.height);
+          if (f.height && f.height > 0) heights.add(f.height);
         });
       }
+
+      const maxHeight = heights.size > 0 ? Math.max(...Array.from(heights)) : 720;
+
+      // Build resolution list up to 4K based on what the source actually has
+      const allResolutions = [
+        { label: '4K Ultra HD', value: '4k',    minHeight: 2160, badge: '2160p' },
+        { label: '1440p 2K',   value: '1440p',  minHeight: 1440, badge: '1440p' },
+        { label: '1080p Full HD', value: '1080p', minHeight: 1080, badge: '1080p' },
+        { label: '720p HD',    value: '720p',   minHeight: 720,  badge: '720p'  },
+        { label: '480p SD',    value: '480p',   minHeight: 480,  badge: '480p'  },
+        { label: '360p SD',    value: '360p',   minHeight: 360,  badge: '360p'  },
+      ];
+
+      const availableResolutions = allResolutions.map(r => ({
+        label: r.label,
+        value: r.value,
+        badge: r.badge,
+        supported: maxHeight >= r.minHeight
+      }));
 
       // Format metadata
       const responseData = {
@@ -97,15 +121,10 @@ app.post('/api/info', (req, res) => {
         title: info.title,
         thumbnail: info.thumbnail,
         duration: info.duration, // in seconds
-        uploader: info.uploader,
-        url: info.webpage_url,
-        // Show only resolutions that are actually available or lower
-        availableResolutions: [
-          { label: '1080p Full HD', value: '1080p', supported: Array.from(heights).some(h => h >= 1080) },
-          { label: '720p HD', value: '720p', supported: Array.from(heights).some(h => h >= 720) || true }, // default fallback
-          { label: '480p SD', value: '480p', supported: Array.from(heights).some(h => h >= 480) },
-          { label: '360p SD', value: '360p', supported: Array.from(heights).some(h => h >= 360) }
-        ]
+        uploader: info.uploader || info.channel || 'Unknown',
+        url: info.webpage_url || url,
+        maxHeight,
+        availableResolutions
       };
 
       res.json(responseData);
@@ -146,7 +165,8 @@ app.post('/api/download', (req, res) => {
   // Spawn download process in background
   const ffmpegDir = path.dirname(ffmpegPath);
   const args = [
-    '--js-runtimes', 'node',
+    '--no-check-certificates',
+    '--no-playlist',
     '--ffmpeg-location', ffmpegDir,
     '-f', format,
     '--newline',

@@ -1,0 +1,176 @@
+﻿================================================================================
+  SUPPORTED DOWNLOAD PLATFORMS
+  Powered by yt-dlp -- 1000+ supported websites
+  Last updated: August 2026
+================================================================================
+
+NOTE: Only PUBLIC content can be downloaded. Private, DRM-protected, or
+login-required content (without cookies) will not work.
+
+--------------------------------------------------------------------------------
+ VIDEO PLATFORMS
+--------------------------------------------------------------------------------
+
+  YouTube             https://youtube.com
+  YouTube Shorts      https://youtube.com/shorts/...
+  Vimeo               https://vimeo.com
+  Dailymotion         https://dailymotion.com
+  Rumble              https://rumble.com
+  Odysee / LBRY       https://odysee.com
+  Bitchute            https://bitchute.com
+  PeerTube            https://peertube.* (any instance)
+  Metacafe            https://metacafe.com
+  Veoh                https://veoh.com
+  Streamable          https://streamable.com
+  Gfycat              https://gfycat.com
+  OK.ru               https://ok.ru
+  VK (VKontakte)      https://vk.com
+  9GAG                https://9gag.com
+  Bilibili            https://bilibili.com
+  Niconico            https://nicovideo.jp
+  AcFun               https://acfun.cn
+  iQIYI               https://iqiyi.com (some public content)
+  Youku               https://youku.com (some public content)
+
+--------------------------------------------------------------------------------
+ SOCIAL MEDIA
+--------------------------------------------------------------------------------
+
+  Twitter / X         https://twitter.com / https://x.com
+  TikTok              https://tiktok.com
+  Instagram           https://instagram.com (public accounts only)
+  Facebook            https://facebook.com (public videos)
+  Reddit              https://reddit.com (video posts)
+  Pinterest           https://pinterest.com (video pins)
+  Snapchat            https://snapchat.com (public stories/spotlight)
+  LinkedIn            https://linkedin.com (some public videos)
+
+--------------------------------------------------------------------------------
+ STREAMING & LIVE
+--------------------------------------------------------------------------------
+
+  Twitch              https://twitch.tv (VODs & Clips -- not live DRM)
+  Kick                https://kick.com (VODs & Clips)
+  Trovo               https://trovo.live
+  Nimo TV             https://nimo.tv
+  Afreeca TV          https://afreecatv.com
+  Chaturbate          https://chaturbate.com (public streams)
+
+--------------------------------------------------------------------------------
+ MUSIC & AUDIO
+--------------------------------------------------------------------------------
+
+  SoundCloud          https://soundcloud.com
+  Bandcamp            https://bandcamp.com
+  Mixcloud            https://mixcloud.com
+  Audiomack           https://audiomack.com
+  Jamendo             https://jamendo.com
+
+--------------------------------------------------------------------------------
+ NEWS & MEDIA
+--------------------------------------------------------------------------------
+
+  BBC iPlayer         https://bbc.co.uk/iplayer (UK only, some content)
+  The Guardian        https://theguardian.com
+  CNN                 https://cnn.com (some videos)
+  NBC News            https://nbcnews.com
+  CBS News            https://cbsnews.com
+  Fox News            https://foxnews.com
+  ABC News            https://abc.net.au/news
+  Al Jazeera          https://aljazeera.com
+  RT                  https://rt.com
+  Bloomberg           https://bloomberg.com (some videos)
+  Vice                https://vice.com
+
+--------------------------------------------------------------------------------
+ SPORTS
+--------------------------------------------------------------------------------
+
+  ESPN                https://espn.com (some clips)
+  NFL                 https://nfl.com
+  NBA                 https://nba.com
+  MLB                 https://mlb.com
+  NHL                 https://nhl.com
+  Formula 1           https://formula1.com (some clips)
+  UFC                 https://ufc.com (some clips)
+
+--------------------------------------------------------------------------------
+ E-LEARNING & EDUCATIONAL
+--------------------------------------------------------------------------------
+
+  TED Talks           https://ted.com
+  Khan Academy        https://khanacademy.org
+  Udemy               https://udemy.com (free preview content only)
+  Coursera            https://coursera.org (preview content only)
+  MIT OpenCourseWare  https://ocw.mit.edu
+
+--------------------------------------------------------------------------------
+ ANIME & ENTERTAINMENT
+--------------------------------------------------------------------------------
+
+  Crunchyroll         https://crunchyroll.com (some free content)
+  Funimation          https://funimation.com (limited)
+
+--------------------------------------------------------------------------------
+ DEVELOPER / TECH CONTENT
+--------------------------------------------------------------------------------
+
+  Loom                https://loom.com (public videos)
+  Wistia              https://wistia.com (embedded public videos)
+  Kaltura             https://kaltura.com (embedded public videos)
+  Brightcove          embedded players on many news/media sites
+  JW Player           embedded on many websites
+
+--------------------------------------------------------------------------------
+ REGIONAL / COUNTRY-SPECIFIC
+--------------------------------------------------------------------------------
+
+  Youku (China)       https://youku.com
+  Bilibili (China)    https://bilibili.com
+  iQIYI (China)       https://iqiyi.com
+  AcFun (China)       https://acfun.cn
+  Naver TV (Korea)    https://tv.naver.com
+  Kakao TV (Korea)    https://tv.kakao.com
+  Nico Nico (Japan)   https://nicovideo.jp
+  AbemaTV (Japan)     https://abema.tv (some public)
+  RTVE (Spain)        https://rtve.es
+  ARD (Germany)       https://ardmediathek.de
+  ZDF (Germany)       https://zdf.de
+  France TV           https://france.tv
+  NRK (Norway)        https://nrk.no
+  SVT (Sweden)        https://svtplay.se
+  YLE (Finland)       https://areena.yle.fi
+
+--------------------------------------------------------------------------------
+ NOT SUPPORTED (DRM / SUBSCRIPTION REQUIRED)
+--------------------------------------------------------------------------------
+
+  X  Netflix           -- DRM protected
+  X  Disney+           -- DRM protected
+  X  Amazon Prime      -- DRM protected
+  X  Apple TV+         -- DRM protected
+  X  Spotify           -- DRM protected (audio)
+  X  Apple Music       -- DRM protected (audio)
+  X  HBO Max / Max     -- DRM protected
+  X  Hulu              -- DRM protected
+  X  Paramount+        -- DRM protected
+  X  Peacock           -- DRM protected
+
+--------------------------------------------------------------------------------
+ TIPS FOR BEST RESULTS
+--------------------------------------------------------------------------------
+
+  1. Always use the direct video page URL (not search results or playlists)
+  2. For YouTube Shorts, copy the full /shorts/ URL
+  3. For Twitter/X videos, use the individual tweet URL
+  4. For Instagram, make sure the account is public
+  5. For TikTok, use the full tiktok.com URL (not the short vm.tiktok.com link)
+  6. If a download fails, ensure the content is publicly accessible
+
+--------------------------------------------------------------------------------
+ FULL EXTRACTOR LIST (1000+ sites)
+--------------------------------------------------------------------------------
+
+  https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md
+
+================================================================================

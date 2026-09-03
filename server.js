@@ -2,13 +2,85 @@ import express from 'express';
 import cors from 'cors';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { spawn } from 'child_process';
+import { spawn, execSync } from 'child_process';
 import fs from 'fs';
 import crypto from 'crypto';
 import ffmpegPath from 'ffmpeg-static';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// Ensure Python and Python Scripts directories are in PATH if on Windows
+if (process.platform === 'win32' && process.env.LOCALAPPDATA) {
+  const pythonBase = path.join(process.env.LOCALAPPDATA, 'Programs', 'Python');
+  if (fs.existsSync(pythonBase)) {
+    try {
+      const dirs = fs.readdirSync(pythonBase);
+      dirs.forEach((d) => {
+        const pPath = path.join(pythonBase, d);
+        const sPath = path.join(pPath, 'Scripts');
+        if (fs.existsSync(sPath) && !process.env.PATH.includes(sPath)) {
+          process.env.PATH = `${sPath};${pPath};${process.env.PATH}`;
+        }
+      });
+    } catch {}
+  }
+}
+
+// Cached yt-dlp resolution
+let resolvedYtDlp = null;
+
+function getYtDlpInvocation() {
+  if (resolvedYtDlp) return resolvedYtDlp;
+
+  // 1. Check Python installation Scripts on Windows
+  if (process.platform === 'win32' && process.env.LOCALAPPDATA) {
+    const pythonBase = path.join(process.env.LOCALAPPDATA, 'Programs', 'Python');
+    if (fs.existsSync(pythonBase)) {
+      try {
+        const dirs = fs.readdirSync(pythonBase);
+        for (const d of dirs) {
+          const candidate = path.join(pythonBase, d, 'Scripts', 'yt-dlp.exe');
+          if (fs.existsSync(candidate)) {
+            resolvedYtDlp = { command: candidate, baseArgs: [] };
+            return resolvedYtDlp;
+          }
+        }
+      } catch {}
+    }
+  }
+
+  // 2. Check if yt-dlp is directly executable
+  try {
+    execSync('yt-dlp --version', { stdio: 'ignore' });
+    resolvedYtDlp = { command: 'yt-dlp', baseArgs: [] };
+    return resolvedYtDlp;
+  } catch {}
+
+  // 3. Check py -m yt_dlp
+  try {
+    execSync('py -m yt_dlp --version', { stdio: 'ignore' });
+    resolvedYtDlp = { command: 'py', baseArgs: ['-m', 'yt_dlp'] };
+    return resolvedYtDlp;
+  } catch {}
+
+  // 4. Check python -m yt_dlp
+  try {
+    execSync('python -m yt_dlp --version', { stdio: 'ignore' });
+    resolvedYtDlp = { command: 'python', baseArgs: ['-m', 'yt_dlp'] };
+    return resolvedYtDlp;
+  } catch {}
+
+  // Fallback
+  return { command: 'yt-dlp', baseArgs: [] };
+}
+
+function spawnYtDlp(args) {
+  const { command, baseArgs } = getYtDlpInvocation();
+  return spawn(command, [...baseArgs, ...args], {
+    windowsHide: true
+  });
+}
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -61,7 +133,7 @@ app.post('/api/info', (req, res) => {
   }
 
   // Spawn yt-dlp to get JSON dump — works with any yt-dlp supported platform
-  const process = spawn('yt-dlp', [
+  const ytProcess = spawnYtDlp([
     '--no-check-certificates',
     '-j',
     '--no-playlist',
@@ -71,15 +143,23 @@ app.post('/api/info', (req, res) => {
   let stdoutData = '';
   let stderrData = '';
 
-  process.stdout.on('data', (data) => {
+  ytProcess.on('error', (err) => {
+    console.error('yt-dlp info spawn error:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: `Failed to execute yt-dlp: ${err.message}` });
+    }
+  });
+
+  ytProcess.stdout.on('data', (data) => {
     stdoutData += data.toString();
   });
 
-  process.stderr.on('data', (data) => {
+  ytProcess.stderr.on('data', (data) => {
     stderrData += data.toString();
   });
 
-  process.on('close', (code) => {
+  ytProcess.on('close', (code) => {
+    if (res.headersSent) return;
     if (code !== 0) {
       console.error(`yt-dlp info failed with code ${code}. Error: ${stderrData}`);
       return res.status(500).json({ error: 'Failed to retrieve video details. Make sure the URL is valid and the platform is supported.' });
@@ -187,9 +267,18 @@ app.post('/api/download', (req, res) => {
 
   console.log(`Starting job ${jobId} with yt-dlp arguments:`, args);
 
-  const process = spawn('yt-dlp', args);
+  const ytProcess = spawnYtDlp(args);
 
-  process.stdout.on('data', (data) => {
+  ytProcess.on('error', (err) => {
+    console.error(`Job ${jobId} yt-dlp spawn error:`, err);
+    const job = jobs.get(jobId);
+    if (job) {
+      job.status = 'failed';
+      job.error = `Failed to execute yt-dlp: ${err.message}`;
+    }
+  });
+
+  ytProcess.stdout.on('data', (data) => {
     const lines = data.toString().split('\n');
     const job = jobs.get(jobId);
     if (!job) return;
@@ -219,11 +308,11 @@ app.post('/api/download', (req, res) => {
     });
   });
 
-  process.stderr.on('data', (data) => {
+  ytProcess.stderr.on('data', (data) => {
     console.error(`Job ${jobId} stderr:`, data.toString());
   });
 
-  process.on('close', (code) => {
+  ytProcess.on('close', (code) => {
     const job = jobs.get(jobId);
     if (!job) return;
 

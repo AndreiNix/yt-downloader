@@ -4,12 +4,13 @@
   "type": "module",
   "scripts": {
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
-    "dev:server": "node server.js",
+    "dev:server": "node --watch-path=server.js server.js",
     "dev:client": "vite",
     "build": "vite build",
     "start": "node server.js"
   },
   "dependencies": {
+    "archiver": "^8.0.0",
     "cors": "^2.8.5",
     "express": "^4.19.2",
     "ffmpeg-static": "^5.2.0",
